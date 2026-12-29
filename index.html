@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LOVE_LETTER.txt — Typography Portrait</title>
+  <style>
+    :root {
+      --bg: #050507;
+      --hud-fg: rgba(242, 240, 238, 0.88);
+      --hud-muted: rgba(242, 240, 238, 0.5);
+      --hud-faint: rgba(242, 240, 238, 0.16);
+      --accent-rose: #ff8fa3;
+      --accent-gold: #ffd180;
+      --mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Fira Code', ui-monospace, Consolas, monospace;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--hud-fg);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 45%, #0c0a10 0%, #050507 70%);
+      isolation: isolate;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Local file:// fallback compositing layers (used only when WebGL pixel readback is blocked) */
+    #dom-portrait-stage {
+      position: fixed;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      z-index: 2;
+      display: none;
+      mix-blend-mode: multiply;
+      transform-origin: 0 0;
+      will-change: transform, opacity;
+    }
+
+    #dom-portrait-stage.active {
+      display: block;
+    }
+
+    #dom-portrait-stage img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      display: block;
+      pointer-events: none;
+    }
+
+    #dom-portrait-bw {
+      filter: grayscale(1) contrast(1.42) brightness(1.16);
+    }
+
+    #dom-portrait-rgb {
+      filter: saturate(1.4) contrast(1.14) brightness(1.24);
+      opacity: 0;
+    }
+
+    #dom-spot-halo {
+      position: fixed;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      z-index: 3;
+      display: none;
+      mix-blend-mode: screen;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 200, 175, 0.16) 0%, rgba(255, 125, 170, 0.11) 42%, transparent 72%);
+      will-change: transform, opacity;
+    }
+
+    #dom-spot-halo.active {
+      display: block;
+    }
+
+    /* Subtle architectural corner brackets matching the reel aesthetic */
+    .corner-frame {
+      position: fixed;
+      inset: 14px;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.35s ease;
+    }
+
+    .corner {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-color: rgba(255, 255, 255, 0.18);
+      border-style: solid;
+    }
+    .corner.tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
+    .corner.tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
+    .corner.bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+    .corner.br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+
+    /* Minimal HUD */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      font-family: var(--mono);
+      transition: opacity 0.35s ease;
+    }
+
+    .hud-top-left {
+      position: absolute;
+      top: 26px;
+      left: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+    }
+
+    .hud-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--hud-fg);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-title-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-rose);
+      box-shadow: 0 0 8px var(--accent-rose);
+    }
+
+    .hud-stats {
+      font-size: 11px;
+      color: var(--hud-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .hud-stats strong {
+      color: rgba(255, 240, 232, 0.86);
+      font-weight: 500;
+    }
+
+    .hud-top-right {
+      position: absolute;
+      top: 26px;
+      right: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+    }
+
+    .hud-status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--hud-fg);
+    }
+
+    .mode-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-gold);
+      box-shadow: 0 0 8px var(--accent-gold);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .mode-dot.cursor-mode {
+      background: var(--accent-rose);
+      box-shadow: 0 0 10px var(--accent-rose);
+    }
+
+    .hud-zoom {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.9);
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-actions-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+      pointer-events: auto;
+    }
+
+    .hud-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(12, 12, 16, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: rgba(242, 240, 238, 0.85);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-btn:hover {
+      border-color: rgba(255, 143, 163, 0.55);
+      background: rgba(24, 20, 28, 0.88);
+      color: #ffffff;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.97);
+    }
+
+    .hud-btn.accent {
+      border-color: rgba(255, 143, 163, 0.42);
+    }
+
+    /* Bottom floating controls */
+    .hud-bottom {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
+
+    .hud-progress-track {
+      width: min(320px, 70vw);
+      height: 2px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      overflow: hidden;
+      transition: opacity 0.45s ease;
+    }
+
+    .hud-progress-track.hidden {
+      opacity: 0;
+    }
+
+    .hud-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-gold), var(--accent-rose));
+      box-shadow: 0 0 8px rgba(255, 143, 163, 0.7);
+      transition: width 0.08s linear;
+    }
+
+    .hud-pill-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: rgba(10, 10, 14, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      pointer-events: auto;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .hud-hint {
+      font-size: 10px;
+      color: var(--hud-muted);
+      letter-spacing: 0.06em;
+      padding: 0 6px;
+    }
+
+    /* Transient poetic subtitle during zoom-out */
+    .poetic-subtitle {
+      position: fixed;
+      top: 15%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: Georgia, 'Times New Roman', serif;
+      font-style: italic;
+      font-size: clamp(14px, 2vw, 19px);
+      letter-spacing: 0.04em;
+      color: rgba(255, 244, 240, 0.85);
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95);
+      pointer-events: none;
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.7s ease;
+      white-space: nowrap;
+    }
+
+    .poetic-subtitle.visible {
+      opacity: 1;
+    }
+
+    /* Hover phrase tooltip */
+    .word-tooltip {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 25;
+      pointer-events: none;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(10, 10, 14, 0.82);
+      border: 1px solid rgba(255, 143, 163, 0.35);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: rgba(255, 245, 242, 0.95);
+      white-space: nowrap;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .word-tooltip .lang-tag {
+      color: var(--accent-rose);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+
+    .word-tooltip .sep {
+      color: var(--hud-muted);
+      margin: 0 6px;
+    }
+
+    /* Minimal unhide button when HUD is hidden */
+    #restore-hud-btn {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    body.hud-hidden .hud-layer,
+    body.hud-hidden .corner-frame,
+    body.hud-hidden .word-tooltip,
+    body.hud-hidden .poetic-subtitle {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    body.hud-hidden #restore-hud-btn {
+      opacity: 0.22;
+      pointer-events: auto;
+    }
+
+    body.hud-hidden #restore-hud-btn:hover {
+      opacity: 0.95;
+    }
+
+    /* Loading overlay */
+    #loading-veil {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: #050507;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--hud-muted);
+      transition: opacity 0.45s ease;
+    }
+
+    #loading-veil.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    @media (max-width: 640px) {
+      .hud-top-left { top: 18px; left: 18px; }
+      .hud-top-right { top: 18px; right: 18px; }
+      .hud-bottom { bottom: 16px; }
+      .hud-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap">
+    <div id="dom-portrait-stage" aria-hidden="true">
+      <img id="dom-portrait-bw" alt="" />
+      <img id="dom-portrait-rgb" alt="" />
+    </div>
+    <div id="dom-spot-halo" aria-hidden="true"></div>
+  </div>
+
+  <div class="corner-frame" aria-hidden="true">
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+  </div>
+
+  <div class="poetic-subtitle" id="poetic-subtitle">every word a different language...</div>
+
+  <div class="word-tooltip" id="word-tooltip">
+    <span class="lang-tag" id="tt-lang">ENGLISH</span><span class="sep">·</span><span id="tt-text">I love you</span>
+  </div>
+
+  <div class="hud-layer" id="hud-layer">
+    <div class="hud-top-left">
+      <div class="hud-title">
+        <span class="hud-title-dot"></span>
+        <span>LOVE_LETTER.txt</span>
+      </div>
+      <div class="hud-stats">
+        words <strong id="hud-word-count">7,200+</strong> &bull; langs <strong id="hud-lang-count">54</strong>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="hud-status-row">
+        <span class="mode-dot" id="mode-dot"></span>
+        <span id="hud-mode">ZOOM</span>
+      </div>
+      <div class="hud-zoom" id="hud-zoom">zoom 50.0×</div>
+      <div class="hud-actions-top">
+        <button class="hud-btn" id="hide-hud-btn" type="button" title="Hide HUD (H)">Hide HUD</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hud-progress-track">
+        <div class="hud-progress-fill" id="hud-progress"></div>
+      </div>
+      <div class="hud-pill-bar">
+        <button class="hud-btn" id="replay-btn" type="button" title="Replay zoom-out (R)">&#x21BA; Replay</button>
+        <span class="hud-hint" id="hud-hint">move cursor &bull; scroll to zoom</span>
+      </div>
+    </div>
+  </div>
+
+  <button class="hud-btn" id="restore-hud-btn" type="button" title="Show HUD (H)">Show HUD</button>
+
+  <div id="loading-veil">
+    <div id="loading-msg">COMPOSING 7,200+ LOVE LETTERS...</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js';
+
+    // -------------------------------------------------------------------------
+    // 1. Curated 54-language dataset ("I love you" in standard Unicode)
+    // -------------------------------------------------------------------------
+    const LOVE_PHRASES = [
+      { lang: 'ENGLISH', text: 'I love you' },
+      { lang: 'SPANISH', text: 'Te amo' },
+      { lang: 'FRENCH', text: "Je t'aime" },
+      { lang: 'ITALIAN', text: 'Ti amo' },
+      { lang: 'PORTUGUESE', text: 'Eu te amo' },
+      { lang: 'GERMAN', text: 'Ich liebe dich' },
+      { lang: 'DUTCH', text: 'Ik hou van jou' },
+      { lang: 'SWEDISH', text: 'Jag älskar dig' },
+      { lang: 'NORWEGIAN', text: 'Jeg elsker deg' },
+      { lang: 'DANISH', text: 'Jeg elsker dig' },
+      { lang: 'FINNISH', text: 'Rakastan sinua' },
+      { lang: 'ICELANDIC', text: 'Ég elska þig' },
+      { lang: 'POLISH', text: 'Kocham cię' },
+      { lang: 'CZECH', text: 'Miluji tě' },
+      { lang: 'SLOVAK', text: 'Ľúbim ťa' },
+      { lang: 'HUNGARIAN', text: 'Szeretlek' },
+      { lang: 'ROMANIAN', text: 'Te iubesc' },
+      { lang: 'CROATIAN', text: 'Volim te' },
+      { lang: 'SLOVENIAN', text: 'Ljubim te' },
+      { lang: 'ALBANIAN', text: 'Të dua' },
+      { lang: 'GREEK', text: "Σ' αγαπώ" },
+      { lang: 'RUSSIAN', text: 'Я тебя люблю' },
+      { lang: 'UKRAINIAN', text: 'Я тебе кохаю' },
+      { lang: 'TURKISH', text: 'Seni seviyorum' },
+      { lang: 'AZERBAIJANI', text: 'Mən səni sevirəm' },
+      { lang: 'GEORGIAN', text: 'მიყვარხარ' },
+      { lang: 'ARMENIAN', text: 'Ես քեզ սիրում եմ' },
+      { lang: 'ARABIC', text: 'أحبك' },
+      { lang: 'PERSIAN', text: 'دوستت دارم' },
+      { lang: 'HEBREW', text: 'אני אוהב אותך' },
+      { lang: 'HINDI', text: 'मैं तुमसे प्यार करता हूँ' },
+      { lang: 'BENGALI', text: 'আমি তোমায় ভালোবাসি' },
+      { lang: 'GUJARATI', text: 'હું તને પ્રેમ કરું છું' },
+      { lang: 'MARATHI', text: 'मी तुझ्यावर प्रेम करतो' },
+      { lang: 'PUNJABI', text: 'ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ' },
+      { lang: 'TAMIL', text: 'நான் உன்னை காதலிக்கிறேன்' },
+      { lang: 'TELUGU', text: 'నేను నిన్ను ప్రేమిస్తున్నాను' },
+      { lang: 'KANNADA', text: 'ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ' },
+      { lang: 'MALAYALAM', text: 'ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു' },
+      { lang: 'URDU', text: 'مجھے تم سے پیار ہے' },
+      { lang: 'NEPALI', text: 'म तिमीलाई माया गर्छु' },
+      { lang: 'SINHALA', text: 'මම ඔයාට ආදරෙයි' },
+      { lang: 'THAI', text: 'ฉันรักคุณ' },
+      { lang: 'VIETNAMESE', text: 'Anh yêu em' },
+      { lang: 'INDONESIAN', text: 'Aku cinta kamu' },
+      { lang: 'MALAY', text: 'Saya cinta padamu' },
+      { lang: 'TAGALOG', text: 'Mahal kita' },
+      { lang: 'JAPANESE', text: '愛してる' },
+      { lang: 'KOREAN', text: '사랑해' },
+      { lang: 'CHINESE', text: '我爱你' },
+      { lang: 'TRAD. CHINESE', text: '我愛你' },
+      { lang: 'SWAHILI', text: 'Nakupenda' },
+      { lang: 'IRISH', text: 'Tá grá agam duit' },
+      { lang: 'WELSH', text: "Rwy'n dy garu di" }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 2. DOM References
+    // -------------------------------------------------------------------------
+    const container = document.getElementById('canvas-wrap');
+    const loadingVeil = document.getElementById('loading-veil');
+    const loadingMsg = document.getElementById('loading-msg');
+    const poeticSubtitle = document.getElementById('poetic-subtitle');
+    const wordTooltip = document.getElementById('word-tooltip');
+    const ttLang = document.getElementById('tt-lang');
+    const ttText = document.getElementById('tt-text');
+    const hudWordCount = document.getElementById('hud-word-count');
+    const hudLangCount = document.getElementById('hud-lang-count');
+    const hudMode = document.getElementById('hud-mode');
+    const modeDot = document.getElementById('mode-dot');
+    const hudZoom = document.getElementById('hud-zoom');
+    const hudProgress = document.getElementById('hud-progress');
+    const hudProgressTrack = hudProgress.parentElement;
+    const replayBtn = document.getElementById('replay-btn');
+    const hideHudBtn = document.getElementById('hide-hud-btn');
+    const restoreHudBtn = document.getElementById('restore-hud-btn');
+    const domPortraitStage = document.getElementById('dom-portrait-stage');
+    const domPortraitBw = document.getElementById('dom-portrait-bw');
+    const domPortraitRgb = document.getElementById('dom-portrait-rgb');
+    const domSpotHalo = document.getElementById('dom-spot-halo');
+
+    hudLangCount.textContent = String(LOVE_PHRASES.length);
+
+    // -------------------------------------------------------------------------
+    // 3. Three.js Renderer, Scene & Camera
+    // -------------------------------------------------------------------------
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: false
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x050507, 1);
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.0005, 100);
+
+    const maxTexSize = renderer.capabilities.maxTextureSize || 4096;
+    const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+
+    // Deterministic PRNG so layout & hero patch align identically
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. High-Resolution Offscreen Typography Field + Hero Zoom Detail Texture
+    // -------------------------------------------------------------------------
+    const FONT_STACK =
+      `'Georgia', 'Times New Roman', 'Nirmala UI', 'Yu Gothic UI', 'Meiryo', ` +
+      `'Malgun Gothic', 'Microsoft YaHei', 'Leelawadee UI', 'Segoe UI', serif`;
+
+    let layoutState = {
+      canvasW: 4096,
+      canvasH: 4096,
+      aspect: 9 / 16,
+      totalPhrases: 0,
+      rows: [],
+      rowHeight: 32,
+      focalPhrase: null,
+      heroBoundsUV: new THREE.Vector4(0.45, 0.45, 0.1, 0.1),
+      textTexture: null,
+      heroTexture: null
+    };
+
+    function buildTypographyField(photoAspect) {
+      const clampedAspect = THREE.MathUtils.clamp(photoAspect, 0.45, 2.0);
+      const longSide = Math.min(8192, maxTexSize);
+      const canvasW = clampedAspect <= 1 ? Math.round(longSide * clampedAspect) : longSide;
+      const canvasH = clampedAspect <= 1 ? longSide : Math.round(longSide / clampedAspect);
+
+      const mainCanvas = document.createElement('canvas');
+      mainCanvas.width = canvasW;
+      mainCanvas.height = canvasH;
+      const ctx = mainCanvas.getContext('2d', { alpha: false });
+
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+
+      // Measure actual average phrase width across all 54 languages so we reliably exceed 7,200+ phrases
+      const refSize = 24;
+      ctx.font = `600 ${refSize}px ${FONT_STACK}`;
+      let totalWidthAtRef = 0;
+      for (let i = 0; i < LOVE_PHRASES.length; i++) {
+        totalWidthAtRef += ctx.measureText(LOVE_PHRASES[i].text).width;
+      }
+      const avgWidthPerPx = totalWidthAtRef / LOVE_PHRASES.length / refSize;
+      const gapRatio = 0.28;
+      const rowRatio = 1.08;
+      const cellAreaPerPx2 = (avgWidthPerPx + gapRatio) * rowRatio;
+
+      // Target ~7,450 repetitions so actual placed count comfortably clears 7,000+
+      const targetPhrases = 7450;
+      const area = canvasW * canvasH;
+      let fontSize = Math.sqrt(area / (targetPhrases * cellAreaPerPx2));
+      fontSize = THREE.MathUtils.clamp(fontSize, 12, 30);
+
+      const rowHeight = fontSize * rowRatio;
+      const numRows = Math.floor(canvasH / rowHeight);
+      const heroRowIdx = Math.floor(numRows * 0.5);
+      const heroCenterX = canvasW * 0.5;
+      const rng = mulberry32(7188);
+
+      const rows = [];
+      let totalPhrases = 0;
+      let focalPhrase = null;
+      let phraseIndex = 0;
+
+      // Shuffle order helper per row so languages interleave organically
+      const shuffledPool = [...LOVE_PHRASES];
+
+      const fontRegular = `600 ${fontSize.toFixed(1)}px ${FONT_STACK}`;
+      const fontMedium = `700 ${(fontSize * 1.04).toFixed(1)}px ${FONT_STACK}`;
+      const fontItalic = `italic 600 ${(fontSize * 0.98).toFixed(1)}px ${FONT_STACK}`;
+
+      // Measure phrase widths once per font variant for fast layout
+      const widthCache = new Map();
+      function measurePhrase(text, fontKey, fontStr) {
+        const key = fontKey + '|' + text;
+        let w = widthCache.get(key);
+        if (w === undefined) {
+          ctx.font = fontStr;
+          w = ctx.measureText(text).width;
+          widthCache.set(key, w);
+        }
+        return w;
+      }
+
+      const gap = fontSize * gapRatio;
+
+      for (let r = 0; r < numRows; r++) {
+        const cy = (r + 0.5) * rowHeight;
+        const rowItems = [];
+
+        if (r === heroRowIdx) {
+          // Guarantee English "I love you" sits dead-center on the focal row
+          const heroEntry = LOVE_PHRASES[0];
+          const heroFont = fontMedium;
+          const heroW = measurePhrase(heroEntry.text, 'M', heroFont);
+          const hx = heroCenterX - heroW * 0.5;
+
+          const heroItem = {
+            lang: heroEntry.lang,
+            text: heroEntry.text,
+            x: hx,
+            y: cy,
+            w: heroW,
+            h: rowHeight,
+            fontStr: heroFont,
+            alpha: 1.0
+          };
+          focalPhrase = heroItem;
+
+          // Fill left of hero phrase
+          const leftItems = [];
+          let lx = hx - gap;
+          while (lx > -fontSize * 2) {
+            const p = shuffledPool[1 + ((phraseIndex++) % (shuffledPool.length - 1))];
+            const fKey = rng() > 0.72 ? 'I' : 'R';
+            const fStr = fKey === 'I' ? fontItalic : fontRegular;
+            const pw = measurePhrase(p.text, fKey, fStr);
+            lx -= pw;
+            leftItems.push({
+              lang: p.lang,
+              text: p.text,
+              x: lx,
+              y: cy,
+              w: pw,
+              h: rowHeight,
+              fontStr: fStr,
+              alpha: 0.74 + rng() * 0.26
+            });
+            lx -= gap;
+          }
+          leftItems.reverse();
+          rowItems.push(...leftItems, heroItem);
+
+          // Fill right of hero phrase
+          let rx = hx + heroW + gap;
+          while (rx < canvasW) {
+            const p = shuffledPool[1 + ((phraseIndex++) % (shuffledPool.length - 1))];
+            const fKey = rng() > 0.72 ? 'I' : 'R';
+            const fStr = fKey === 'I' ? fontItalic : fontRegular;
+            const pw = measurePhrase(p.text, fKey, fStr);
+            rowItems.push({
+              lang: p.lang,
+              text: p.text,
+              x: rx,
+              y: cy,
+              w: pw,
+              h: rowHeight,
+              fontStr: fStr,
+              alpha: 0.74 + rng() * 0.26
+            });
+            rx += pw + gap;
+          }
+        } else {
+          // Staggered organic packing across the row
+          let cx = -(rng() * fontSize * 2.2);
+          while (cx < canvasW) {
+            const idx = Math.floor(rng() * shuffledPool.length);
+            const p = shuffledPool[idx];
+            const roll = rng();
+            const fKey = roll > 0.8 ? 'M' : roll > 0.58 ? 'I' : 'R';
+            const fStr = fKey === 'M' ? fontMedium : fKey === 'I' ? fontItalic : fontRegular;
+            const pw = measurePhrase(p.text, fKey, fStr);
+            rowItems.push({
+              lang: p.lang,
+              text: p.text,
+              x: cx,
+              y: cy,
+              w: pw,
+              h: rowHeight,
+              fontStr: fStr,
+              alpha: 0.72 + rng() * 0.28
+            });
+            cx += pw + gap * (0.85 + rng() * 0.35);
+          }
+        }
+
+        // Draw row onto main high-res canvas
+        let lastFont = '';
+        for (let i = 0; i < rowItems.length; i++) {
+          const item = rowItems[i];
+          if (item.fontStr !== lastFont) {
+            ctx.font = item.fontStr;
+            lastFont = item.fontStr;
+          }
+          const lum = Math.round(item.alpha * 255);
+          ctx.fillStyle = `rgb(${lum},${lum},${lum})`;
+          ctx.fillText(item.text, item.x, item.y);
+        }
+
+        rows.push(rowItems);
+        totalPhrases += rowItems.length;
+      }
+
+      // Build supersampled 2048x2048 Hero Detail Canvas around the focal "I love you"
+      // so the 50x opening zoom is razor-sharp with zero texel blur
+      const heroSize = Math.min(2048, maxTexSize);
+      const heroSpanPx = Math.max(focalPhrase.w * 2.6, fontSize * 14.0);
+      const hx0 = focalPhrase.x + focalPhrase.w * 0.5 - heroSpanPx * 0.5;
+      const hy0 = focalPhrase.y - heroSpanPx * 0.5;
+      const hx1 = hx0 + heroSpanPx;
+      const hy1 = hy0 + heroSpanPx;
+
+      const heroCanvas = document.createElement('canvas');
+      heroCanvas.width = heroSize;
+      heroCanvas.height = heroSize;
+      const hCtx = heroCanvas.getContext('2d', { alpha: false });
+      hCtx.fillStyle = '#000000';
+      hCtx.fillRect(0, 0, heroSize, heroSize);
+      hCtx.textBaseline = 'middle';
+      hCtx.textAlign = 'left';
+
+      const heroScale = heroSize / heroSpanPx;
+      hCtx.save();
+      hCtx.scale(heroScale, heroScale);
+      hCtx.translate(-hx0, -hy0);
+
+      const minRow = Math.max(0, Math.floor(hy0 / rowHeight) - 1);
+      const maxRow = Math.min(rows.length - 1, Math.ceil(hy1 / rowHeight) + 1);
+      for (let r = minRow; r <= maxRow; r++) {
+        const rowItems = rows[r];
+        let lastFont = '';
+        for (let i = 0; i < rowItems.length; i++) {
+          const item = rowItems[i];
+          if (item.x + item.w < hx0 - 40 || item.x > hx1 + 40) continue;
+          if (item.fontStr !== lastFont) {
+            hCtx.font = item.fontStr;
+            lastFont = item.fontStr;
+          }
+          const lum = Math.round(item.alpha * 255);
+          hCtx.fillStyle = `rgb(${lum},${lum},${lum})`;
+          hCtx.fillText(item.text, item.x, item.y);
+        }
+      }
+      hCtx.restore();
+
+      // Upload textures
+      if (layoutState.textTexture) layoutState.textTexture.dispose();
+      if (layoutState.heroTexture) layoutState.heroTexture.dispose();
+
+      const textTexture = new THREE.CanvasTexture(mainCanvas);
+      textTexture.minFilter = THREE.LinearMipmapLinearFilter;
+      textTexture.magFilter = THREE.LinearFilter;
+      textTexture.anisotropy = maxAnisotropy;
+      textTexture.generateMipmaps = true;
+      textTexture.needsUpdate = true;
+
+      const heroTexture = new THREE.CanvasTexture(heroCanvas);
+      heroTexture.minFilter = THREE.LinearMipmapLinearFilter;
+      heroTexture.magFilter = THREE.LinearFilter;
+      heroTexture.anisotropy = maxAnisotropy;
+      heroTexture.generateMipmaps = true;
+      heroTexture.needsUpdate = true;
+
+      // Convert hero pixel rect to WebGL UV bounds (remember CanvasTexture flipY = true)
+      const uMin = hx0 / canvasW;
+      const uWidth = heroSpanPx / canvasW;
+      const vMin = 1.0 - hy1 / canvasH;
+      const vHeight = heroSpanPx / canvasH;
+
+      layoutState = {
+        canvasW,
+        canvasH,
+        aspect: clampedAspect,
+        totalPhrases,
+        rows,
+        rowHeight,
+        focalPhrase,
+        heroBoundsUV: new THREE.Vector4(uMin, vMin, uWidth, vHeight),
+        textTexture,
+        heroTexture
+      };
+
+      hudWordCount.textContent = totalPhrases.toLocaleString('en-US');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. GLSL Shaders (Brightness Mapping + Color Spotlight + Specular + Float)
+    // -------------------------------------------------------------------------
+    const vertexShader = /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+
+    const fragmentShader = /* glsl */ `
+      precision highp float;
+
+      varying vec2 vUv;
+
+      uniform sampler2D uTextTex;
+      uniform sampler2D uHeroTex;
+      uniform sampler2D uPortraitTex;
+      uniform vec4 uHeroBounds;
+      uniform float uAspect;
+      uniform float uZoom;
+      uniform float uTime;
+      uniform float uIntroGlow;
+      uniform float uUseDomBlend;
+      uniform vec2 uMouse;
+      uniform vec2 uMouseVel;
+      uniform float uSpotStrength;
+      uniform float uSpotRadius;
+
+      void main() {
+        // Aspect-corrected distance to interactive cursor spotlight
+        vec2 delta = vUv - uMouse;
+        vec2 deltaAspect = vec2(delta.x * uAspect, delta.y);
+        float dist = length(deltaAspect);
+
+        float r = max(uSpotRadius, 0.0001);
+        float spot = smoothstep(r, 0.0, dist) * uSpotStrength;
+        float spotCore = smoothstep(r * 0.65, 0.0, dist) * uSpotStrength;
+
+        // Subtle buoyant lift & lens magnification of letters under the cursor
+        vec2 floatWave = vec2(
+          sin(uTime * 1.9 + vUv.y * 65.0) * 0.00028,
+          cos(uTime * 2.3 + vUv.x * 52.0) * 0.00042 + 0.0011
+        );
+        vec2 liftedUv = vUv - delta * (0.048 * spotCore) - floatWave * spot;
+
+        // Sample main 7,200+ word canvas texture
+        float glyphMain = texture2D(uTextTex, liftedUv).r;
+
+        // Blend seamlessly to 2048x2048 supersampled hero patch when zoomed into center
+        vec2 hUv = (liftedUv - uHeroBounds.xy) / uHeroBounds.zw;
+        float inHero =
+          smoothstep(0.0, 0.05, hUv.x) * smoothstep(1.0, 0.95, hUv.x) *
+          smoothstep(0.0, 0.05, hUv.y) * smoothstep(1.0, 0.95, hUv.y);
+        float glyphHero = texture2D(uHeroTex, clamp(hUv, 0.0, 1.0)).r;
+        float heroWeight = inHero * smoothstep(3.0, 8.5, uZoom);
+        float glyph = mix(glyphMain, glyphHero, heroWeight);
+
+        // Crisp edge refinement when zoomed close
+        float edgeSharp = mix(0.0, 0.14, smoothstep(2.0, 18.0, uZoom));
+        glyph = smoothstep(0.06 + edgeSharp, 0.92 - edgeSharp, glyph);
+
+        // Subtle soft shadow offset beneath floating letters inside spotlight
+        vec2 shadowUv = liftedUv + vec2(-0.0012 / max(uAspect, 0.4), 0.0016);
+        float glyphShadow = texture2D(uTextTex, shadowUv).r;
+
+        // Portrait luminance & original RGB sampling
+        vec3 photo = texture2D(uPortraitTex, vUv).rgb;
+        float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+        // Tone-curve lifts facial midtones while preserving deep hair/shadow blacks
+        float shapedLuma = smoothstep(0.06, 0.86, pow(max(luma, 0.0), 0.66));
+
+        // Compensate mipmap thinning when zoomed out so the B&W portrait reads crisply
+        float zoomDensityGain = mix(2.25, 1.05, smoothstep(1.0, 7.0, uZoom));
+
+        // Gentle edge vignette into deep dark background
+        vec2 centered = (vUv - 0.5) * 2.0;
+        float vig = 1.0 - smoothstep(0.76, 1.06, length(centered * vec2(0.88, 0.96)));
+
+        // Crisp B&W intensity (faint ghost in dark areas so the text field feels continuous)
+        float bwIntensity = mix(0.045, 1.0, shapedLuma) * mix(0.32, 1.0, vig) * zoomDensityGain;
+
+        // Ensure opening 50x close-up on "I love you" stays luminous regardless of photo center brightness
+        float heroLum = mix(bwIntensity, max(bwIntensity, 0.92), uIntroGlow);
+
+        // Warm gold-to-rose glow during opening 50x close-up
+        vec3 warmGold = vec3(1.0, 0.91, 0.68);
+        vec3 warmRose = vec3(0.96, 0.54, 0.69);
+        vec3 introTint = mix(warmRose, warmGold, smoothstep(0.42, 0.58, vUv.y));
+        vec3 bwColor = mix(vec3(heroLum), introTint * heroLum * 1.15, uIntroGlow);
+
+        // Original RGB color reveal inside circular spotlight
+        vec3 satPhoto = mix(vec3(luma), photo, 1.32);
+        vec3 rgbReveal = satPhoto * mix(0.42, 1.48, shapedLuma) * zoomDensityGain * 0.92;
+
+        // Specular shine & warm halo around cursor
+        float normDist = dist / r;
+        float ring = exp(-pow((normDist - 0.34) * 2.5, 2.0));
+        vec2 dirNorm = dist > 0.0001 ? deltaAspect / dist : vec2(0.0);
+        vec2 velRef = normalize(uMouseVel + vec2(0.35, 0.55));
+        float sheen = pow(max(0.0, dot(dirNorm, velRef)), 2.5);
+        float specular = (ring * 0.48 + sheen * spotCore * 0.45) * uSpotStrength;
+        vec3 specTint = mix(vec3(1.0, 0.58, 0.74), vec3(1.0, 0.9, 0.74), 0.5 + 0.5 * sheen);
+
+        vec3 activeColor = mix(bwColor, rgbReveal + specTint * specular * 1.15, spot);
+
+        // Deep matte dark backdrop + subtle spotlight ambient warmth
+        vec3 bg = vec3(0.0196, 0.0196, 0.0275);
+        bg += vec3(0.13, 0.04, 0.075) * pow(spot, 1.75) * 0.62;
+        bg *= 1.0 - glyphShadow * spotCore * 0.48;
+
+        // Composite illuminated text over dark background
+        vec3 finalColor = bg + activeColor * glyph * (1.0 + 0.42 * spotCore);
+
+        // Subtle warm bloom on very bright highlights during close-up & spotlight
+        finalColor += specTint * glyph * specular * 0.28;
+        finalColor += introTint * glyph * uIntroGlow * 0.14;
+
+        // When running over file:// where WebGL cannot read local image pixels,
+        // render crisp illuminated white/glowing glyphs for CSS multiply blending
+        if (uUseDomBlend > 0.5) {
+          float domWhite = clamp(mix(0.88, 1.0, vig) * zoomDensityGain * (1.0 + 0.35 * spotCore), 0.0, 1.25);
+          vec3 domGlyphCol = mix(vec3(domWhite), introTint * domWhite * 1.15, uIntroGlow);
+          domGlyphCol += specTint * specular * 0.32;
+          vec3 domOut = vec3(0.0196, 0.0196, 0.0275) + domGlyphCol * glyph;
+          domOut += introTint * glyph * uIntroGlow * 0.14;
+          gl_FragColor = vec4(clamp(domOut, 0.0, 1.0), 1.0);
+          return;
+        }
+
+        gl_FragColor = vec4(finalColor, 1.0);
+      }
+    `;
+
+    // -------------------------------------------------------------------------
+    // 6. Scene Mesh & Uniforms
+    // -------------------------------------------------------------------------
+    const uniforms = {
+      uTextTex: { value: null },
+      uHeroTex: { value: null },
+      uPortraitTex: { value: null },
+      uHeroBounds: { value: new THREE.Vector4(0.45, 0.45, 0.1, 0.1) },
+      uAspect: { value: 16 / 9 },
+      uZoom: { value: 50.0 },
+      uTime: { value: 0.0 },
+      uIntroGlow: { value: 1.0 },
+      uUseDomBlend: { value: 0.0 },
+      uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+      uMouseVel: { value: new THREE.Vector2(0.0, 0.0) },
+      uSpotStrength: { value: 0.0 },
+      uSpotRadius: { value: 0.18 }
+    };
+
+    const material = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms,
+      depthTest: false,
+      depthWrite: false
+    });
+
+    const planeGeo = new THREE.PlaneGeometry(16 / 9, 1.0);
+    const portraitMesh = new THREE.Mesh(planeGeo, material);
+    scene.add(portraitMesh);
+
+    function rebuildTypographyForAspect(aspect) {
+      buildTypographyField(aspect);
+      uniforms.uTextTex.value = layoutState.textTexture;
+      uniforms.uHeroTex.value = layoutState.heroTexture;
+      uniforms.uHeroBounds.value.copy(layoutState.heroBoundsUV);
+      uniforms.uAspect.value = layoutState.aspect;
+
+      portraitMesh.geometry.dispose();
+      portraitMesh.geometry = new THREE.PlaneGeometry(layoutState.aspect, 1.0);
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Camera Animation State (50x Cinematic Zoom-Out + Wheel Zoom + Pan)
+    // -------------------------------------------------------------------------
+    const INITIAL_ZOOM = 50.0;
+    const TARGET_ZOOM = 1.0;
+    const MIN_ZOOM = 0.85;
+    const MAX_ZOOM = 58.0;
+    const HOLD_DURATION = 0.65;
+    const ZOOM_OUT_DURATION = 4.2;
+
+    const animState = {
+      phase: 'ZOOM', // 'ZOOM' | 'CURSOR'
+      elapsed: 0,
+      zoom: INITIAL_ZOOM,
+      targetZoom: INITIAL_ZOOM,
+      panX: 0,
+      panY: 0,
+      targetPanX: 0,
+      targetPanY: 0,
+      focalWorldX: 0,
+      focalWorldY: 0
+    };
+
+    function computeBaseCameraZ() {
+      const halfFov = THREE.MathUtils.degToRad(camera.fov * 0.5);
+      const tanHalf = Math.tan(halfFov);
+      const distH = 0.5 / (tanHalf * 0.9);
+      const distW = (layoutState.aspect * 0.5) / (tanHalf * camera.aspect * 0.9);
+      return Math.max(distH, distW);
+    }
+
+    function computeFocalWorld() {
+      const fp = layoutState.focalPhrase;
+      if (!fp) return { x: 0, y: 0 };
+      const u = (fp.x + fp.w * 0.5) / layoutState.canvasW;
+      const v = 1.0 - fp.y / layoutState.canvasH;
+      return {
+        x: (u - 0.5) * layoutState.aspect,
+        y: v - 0.5
+      };
+    }
+
+    function easeInOutQuart(t) {
+      return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+    }
+
+    function startReplay() {
+      const focal = computeFocalWorld();
+      animState.focalWorldX = focal.x;
+      animState.focalWorldY = focal.y;
+      animState.phase = 'ZOOM';
+      animState.elapsed = 0;
+      animState.zoom = INITIAL_ZOOM;
+      animState.targetZoom = INITIAL_ZOOM;
+      animState.panX = focal.x;
+      animState.panY = focal.y;
+      animState.targetPanX = focal.x;
+      animState.targetPanY = focal.y;
+      uniforms.uSpotStrength.value = 0.0;
+      wordTooltip.style.opacity = '0';
+      updateModeHUD();
+    }
+
+    function updateModeHUD() {
+      if (animState.phase === 'ZOOM') {
+        hudMode.textContent = 'ZOOM';
+        modeDot.classList.remove('cursor-mode');
+        hudProgressTrack.classList.remove('hidden');
+      } else {
+        hudMode.textContent = 'CURSOR';
+        modeDot.classList.add('cursor-mode');
+        hudProgressTrack.classList.add('hidden');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. Interactive Cursor Spotlight, Tooltip Lookup, Wheel Zoom & Pan
+    // -------------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2(0, 0);
+    const smoothMouseUV = new THREE.Vector2(0.5, 0.5);
+    const targetMouseUV = new THREE.Vector2(0.5, 0.5);
+    const prevMouseUV = new THREE.Vector2(0.5, 0.5);
+    const smoothVel = new THREE.Vector2(0, 0);
+
+    let pointerInside = false;
+    let lastClientX = window.innerWidth * 0.5;
+    let lastClientY = window.innerHeight * 0.5;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartPanX = 0;
+    let dragStartPanY = 0;
+
+    function raycastUV(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObject(portraitMesh);
+      if (hits.length > 0 && hits[0].uv) {
+        return hits[0].uv;
+      }
+      return null;
+    }
+
+    function findPhraseAtUV(uv) {
+      if (!uv || layoutState.rows.length === 0) return null;
+      const cx = uv.x * layoutState.canvasW;
+      const cy = (1.0 - uv.y) * layoutState.canvasH;
+      const rowIdx = Math.floor(cy / layoutState.rowHeight);
+      if (rowIdx < 0 || rowIdx >= layoutState.rows.length) return null;
+      const row = layoutState.rows[rowIdx];
+      // Binary search by x
+      let lo = 0;
+      let hi = row.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const item = row[mid];
+        if (cx < item.x) {
+          hi = mid - 1;
+        } else if (cx > item.x + item.w) {
+          lo = mid + 1;
+        } else {
+          return item;
+        }
+      }
+      return null;
+    }
+
+    function updateTooltip(uv, clientX, clientY) {
+      if (animState.phase !== 'CURSOR' || !pointerInside || document.body.classList.contains('hud-hidden')) {
+        wordTooltip.style.opacity = '0';
+        return;
+      }
+      const phrase = findPhraseAtUV(uv);
+      if (!phrase) {
+        wordTooltip.style.opacity = '0';
+        return;
+      }
+      ttLang.textContent = phrase.lang;
+      ttText.textContent = phrase.text;
+
+      const pad = 16;
+      const ttW = wordTooltip.offsetWidth || 160;
+      const ttH = wordTooltip.offsetHeight || 28;
+      let tx = clientX + 18;
+      let ty = clientY - 34;
+      if (tx + ttW + pad > window.innerWidth) tx = clientX - ttW - 18;
+      if (ty < pad) ty = clientY + 20;
+      if (ty + ttH + pad > window.innerHeight) ty = window.innerHeight - ttH - pad;
+      wordTooltip.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
+      wordTooltip.style.opacity = '1';
+    }
+
+    const domEl = renderer.domElement;
+
+    domEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (animState.phase === 'ZOOM') {
+        // Allow clicking to jump to interactive cursor mode if desired? No, keep drag pan in cursor mode
+      }
+      isDragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragStartPanX = animState.targetPanX;
+      dragStartPanY = animState.targetPanY;
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      pointerInside = true;
+      const uv = raycastUV(e.clientX, e.clientY);
+      if (uv) targetMouseUV.copy(uv);
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      pointerInside = true;
+
+      if (isDragging && animState.phase === 'CURSOR' && animState.zoom > 1.02) {
+        const baseZ = computeBaseCameraZ();
+        const visibleHeight = 2 * (baseZ / animState.zoom) * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+        const worldPerPx = visibleHeight / window.innerHeight;
+        const dx = (e.clientX - dragStartX) * worldPerPx;
+        const dy = (e.clientY - dragStartY) * worldPerPx;
+        const maxPanX = layoutState.aspect * 0.48;
+        const maxPanY = 0.48;
+        animState.targetPanX = THREE.MathUtils.clamp(dragStartPanX - dx, -maxPanX, maxPanX);
+        animState.targetPanY = THREE.MathUtils.clamp(dragStartPanY + dy, -maxPanY, maxPanY);
+      }
+
+      const uv = raycastUV(e.clientX, e.clientY);
+      if (uv) {
+        targetMouseUV.copy(uv);
+        updateTooltip(uv, e.clientX, e.clientY);
+      } else {
+        wordTooltip.style.opacity = '0';
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDragging = false;
+    });
+
+    domEl.addEventListener('pointerleave', () => {
+      pointerInside = false;
+      isDragging = false;
+      wordTooltip.style.opacity = '0';
+    });
+
+    domEl.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (animState.phase === 'ZOOM') {
+          animState.phase = 'CURSOR';
+          animState.targetZoom = animState.zoom;
+          animState.targetPanX = animState.panX;
+          animState.targetPanY = animState.panY;
+          updateModeHUD();
+        }
+
+        const uvBefore = raycastUV(e.clientX, e.clientY);
+        const factor = Math.exp(-e.deltaY * 0.0014);
+        const nextZoom = THREE.MathUtils.clamp(animState.targetZoom * factor, MIN_ZOOM, MAX_ZOOM);
+
+        // Zoom toward cursor position
+        if (uvBefore && nextZoom !== animState.targetZoom) {
+          const worldX = (uvBefore.x - 0.5) * layoutState.aspect;
+          const worldY = uvBefore.y - 0.5;
+          const ratio = 1 - animState.targetZoom / nextZoom;
+          const maxPanX = layoutState.aspect * 0.48;
+          const maxPanY = 0.48;
+          animState.targetPanX = THREE.MathUtils.clamp(
+            animState.targetPanX + (worldX - animState.targetPanX) * ratio,
+            -maxPanX,
+            maxPanX
+          );
+          animState.targetPanY = THREE.MathUtils.clamp(
+            animState.targetPanY + (worldY - animState.targetPanY) * ratio,
+            -maxPanY,
+            maxPanY
+          );
+        }
+
+        if (nextZoom <= 1.05) {
+          animState.targetPanX = 0;
+          animState.targetPanY = 0;
+        }
+        animState.targetZoom = nextZoom;
+      },
+      { passive: false }
+    );
+
+    // -------------------------------------------------------------------------
+    // 9. Portrait Loader (portrait.jpg from the same folder)
+    // -------------------------------------------------------------------------
+    function loadPortraitImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Unable to load ${src}`));
+        img.src = src;
+      });
+    }
+
+    function canUploadToWebGL(img) {
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = 1;
+        probe.height = 1;
+        const pCtx = probe.getContext('2d');
+        pCtx.drawImage(img, 0, 0, 1, 1);
+        pCtx.getImageData(0, 0, 1, 1);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function createSafeWhiteTexture() {
+      const data = new Uint8Array([255, 255, 255, 255]);
+      const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    let useDomCompositing = false;
+
+    function syncDomPortraitOverlay(camZ) {
+      if (!useDomCompositing) return;
+      const halfFov = THREE.MathUtils.degToRad(camera.fov * 0.5);
+      const visibleWorldH = 2 * camZ * Math.tan(halfFov);
+      const pxPerWorld = window.innerHeight / Math.max(visibleWorldH, 0.0001);
+
+      const planePxW = layoutState.aspect * pxPerWorld;
+      const planePxH = 1.0 * pxPerWorld;
+      const centerX = window.innerWidth * 0.5 - animState.panX * pxPerWorld;
+      const centerY = window.innerHeight * 0.5 + animState.panY * pxPerWorld;
+      const left = centerX - planePxW * 0.5;
+      const top = centerY - planePxH * 0.5;
+
+      domPortraitStage.style.width = `${planePxW.toFixed(2)}px`;
+      domPortraitStage.style.height = `${planePxH.toFixed(2)}px`;
+      domPortraitStage.style.transform = `translate3d(${left.toFixed(2)}px, ${top.toFixed(2)}px, 0)`;
+      domPortraitStage.style.opacity = String(1.0 - uniforms.uIntroGlow.value);
+
+      const spotPx = uniforms.uSpotRadius.value * planePxH;
+      const localX = uniforms.uMouse.value.x * planePxW;
+      const localY = (1.0 - uniforms.uMouse.value.y) * planePxH;
+      const maskGrad = `radial-gradient(circle ${spotPx.toFixed(1)}px at ${localX.toFixed(1)}px ${localY.toFixed(1)}px, #000 0%, rgba(0,0,0,0.88) 45%, transparent 100%)`;
+      domPortraitRgb.style.webkitMaskImage = maskGrad;
+      domPortraitRgb.style.maskImage = maskGrad;
+      domPortraitRgb.style.opacity = String(uniforms.uSpotStrength.value);
+
+      const haloDiameter = spotPx * 2.0;
+      const haloLeft = left + localX - spotPx;
+      const haloTop = top + localY - spotPx;
+      domSpotHalo.style.width = `${haloDiameter.toFixed(1)}px`;
+      domSpotHalo.style.height = `${haloDiameter.toFixed(1)}px`;
+      domSpotHalo.style.transform = `translate3d(${haloLeft.toFixed(1)}px, ${haloTop.toFixed(1)}px, 0)`;
+      domSpotHalo.style.opacity = String(uniforms.uSpotStrength.value);
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. Controls & HUD Visibility
+    // -------------------------------------------------------------------------
+    replayBtn.addEventListener('click', () => startReplay());
+
+    function toggleHud(forceHidden) {
+      const next = typeof forceHidden === 'boolean' ? forceHidden : !document.body.classList.contains('hud-hidden');
+      document.body.classList.toggle('hud-hidden', next);
+      if (next) wordTooltip.style.opacity = '0';
+    }
+
+    hideHudBtn.addEventListener('click', () => toggleHud(true));
+    restoreHudBtn.addEventListener('click', () => toggleHud(false));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'h' || e.key === 'H') toggleHud();
+      if (e.key === 'r' || e.key === 'R') startReplay();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // -------------------------------------------------------------------------
+    // 12. Render Loop
+    // -------------------------------------------------------------------------
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      uniforms.uTime.value += dt;
+
+      if (animState.phase === 'ZOOM') {
+        animState.elapsed += dt;
+        const zoomElapsed = Math.max(0, animState.elapsed - HOLD_DURATION);
+        const t = THREE.MathUtils.clamp(zoomElapsed / ZOOM_OUT_DURATION, 0, 1);
+        const eased = easeInOutQuart(t);
+
+        // Exponential zoom interpolation gives smooth visual velocity from 50x to 1x
+        animState.zoom = INITIAL_ZOOM * Math.pow(TARGET_ZOOM / INITIAL_ZOOM, eased);
+        animState.panX = THREE.MathUtils.lerp(animState.focalWorldX, 0, eased);
+        animState.panY = THREE.MathUtils.lerp(animState.focalWorldY, 0, eased);
+
+        // Transient poetic subtitle during the mid-zoom sweep
+        if (t > 0.18 && t < 0.72) {
+          poeticSubtitle.classList.add('visible');
+        } else {
+          poeticSubtitle.classList.remove('visible');
+        }
+
+        hudProgress.style.width = `${(t * 100).toFixed(1)}%`;
+
+        if (t >= 1) {
+          animState.phase = 'CURSOR';
+          animState.zoom = TARGET_ZOOM;
+          animState.targetZoom = TARGET_ZOOM;
+          animState.panX = 0;
+          animState.panY = 0;
+          animState.targetPanX = 0;
+          animState.targetPanY = 0;
+          poeticSubtitle.classList.remove('visible');
+          updateModeHUD();
+        }
+      } else {
+        const smooth = 1 - Math.exp(-10 * dt);
+        animState.zoom = THREE.MathUtils.lerp(animState.zoom, animState.targetZoom, smooth);
+        animState.panX = THREE.MathUtils.lerp(animState.panX, animState.targetPanX, smooth);
+        animState.panY = THREE.MathUtils.lerp(animState.panY, animState.targetPanY, smooth);
+        hudProgress.style.width = '100%';
+      }
+
+      // Update camera transform
+      const baseZ = computeBaseCameraZ();
+      const camZ = baseZ / animState.zoom;
+      camera.position.set(animState.panX, animState.panY, camZ);
+      camera.lookAt(animState.panX, animState.panY, 0);
+
+      // Smooth spotlight tracking & velocity
+      const spotTarget = animState.phase === 'CURSOR' && pointerInside ? 1.0 : 0.0;
+      uniforms.uSpotStrength.value = THREE.MathUtils.lerp(
+        uniforms.uSpotStrength.value,
+        spotTarget,
+        1 - Math.exp(-8 * dt)
+      );
+
+      prevMouseUV.copy(smoothMouseUV);
+      smoothMouseUV.lerp(targetMouseUV, 1 - Math.exp(-14 * dt));
+      uniforms.uMouse.value.copy(smoothMouseUV);
+
+      const instVelX = (smoothMouseUV.x - prevMouseUV.x) / Math.max(dt, 0.001);
+      const instVelY = (smoothMouseUV.y - prevMouseUV.y) / Math.max(dt, 0.001);
+      smoothVel.lerp(new THREE.Vector2(instVelX, instVelY), 1 - Math.exp(-8 * dt));
+      uniforms.uMouseVel.value.copy(smoothVel);
+
+      // Adaptive spotlight radius so it feels natural both at 1x and zoomed in
+      uniforms.uSpotRadius.value = 0.21 / Math.pow(animState.zoom, 0.72);
+      uniforms.uZoom.value = animState.zoom;
+
+      // Warm close-up intro glow fades cleanly as the portrait resolves
+      uniforms.uIntroGlow.value = THREE.MathUtils.smoothstep(animState.zoom, 2.8, 18.0);
+
+      hudZoom.textContent = `zoom ${animState.zoom.toFixed(1)}×`;
+
+      if (animState.phase === 'CURSOR' && pointerInside) {
+        const uv = raycastUV(lastClientX, lastClientY);
+        if (uv) updateTooltip(uv, lastClientX, lastClientY);
+      }
+
+      syncDomPortraitOverlay(camZ);
+      renderer.render(scene, camera);
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. Boot Sequence
+    // -------------------------------------------------------------------------
+    async function init() {
+      const img = await loadPortraitImage('portrait.jpg');
+      const forceDomMode = new URLSearchParams(window.location.search).has('dom');
+
+      if (!forceDomMode && canUploadToWebGL(img)) {
+        const portraitTex = new THREE.Texture(img);
+        portraitTex.colorSpace = THREE.SRGBColorSpace;
+        portraitTex.minFilter = THREE.LinearMipmapLinearFilter;
+        portraitTex.magFilter = THREE.LinearFilter;
+        portraitTex.anisotropy = maxAnisotropy;
+        portraitTex.generateMipmaps = true;
+        portraitTex.needsUpdate = true;
+        uniforms.uPortraitTex.value = portraitTex;
+        uniforms.uUseDomBlend.value = 0.0;
+        useDomCompositing = false;
+      } else {
+        // Safe file:// path: avoid WebGL tainted-image SecurityError and blend via CSS multiply
+        uniforms.uPortraitTex.value = createSafeWhiteTexture();
+        uniforms.uUseDomBlend.value = 1.0;
+        useDomCompositing = true;
+        domPortraitBw.src = img.src;
+        domPortraitRgb.src = img.src;
+        domPortraitStage.classList.add('active');
+        domSpotHalo.classList.add('active');
+      }
+
+      const imgAspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 16 / 9;
+      await new Promise((r) => requestAnimationFrame(r));
+      rebuildTypographyForAspect(imgAspect);
+      startReplay();
+      loadingVeil.classList.add('done');
+      requestAnimationFrame(animate);
+    }
+
+    init().catch((err) => {
+      console.error('Initialization failed:', err);
+      loadingMsg.textContent = 'FAILED TO LOAD portrait.jpg';
+    });
+  </script>
+</body>
+</html>
