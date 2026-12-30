@@ -38,6 +38,7 @@
       inset: 0;
       background: radial-gradient(circle at 50% 45%, #0c0a10 0%, #050507 70%);
       isolation: isolate;
+      touch-action: none;
     }
 
     canvas {
@@ -102,27 +103,6 @@
     #dom-spot-halo.active {
       display: block;
     }
-
-    /* Subtle architectural corner brackets matching the reel aesthetic */
-    .corner-frame {
-      position: fixed;
-      inset: 14px;
-      pointer-events: none;
-      z-index: 10;
-      transition: opacity 0.35s ease;
-    }
-
-    .corner {
-      position: absolute;
-      width: 18px;
-      height: 18px;
-      border-color: rgba(255, 255, 255, 0.18);
-      border-style: solid;
-    }
-    .corner.tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
-    .corner.tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
-    .corner.bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
-    .corner.br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
 
     /* Minimal HUD */
     .hud-layer {
@@ -255,6 +235,47 @@
       border-color: rgba(255, 143, 163, 0.42);
     }
 
+    .hud-icon-btn {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      justify-content: center;
+      color: rgba(242, 240, 238, 0.72);
+    }
+
+    .hud-icon-btn.is-playing {
+      color: rgba(255, 240, 236, 0.92);
+      border-color: rgba(255, 143, 163, 0.34);
+    }
+
+    .hud-icon-btn svg {
+      width: 13px;
+      height: 13px;
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .sound-hint {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: rgba(255, 240, 236, 0.62);
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .sound-hint.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
     /* Bottom floating controls */
     .hud-bottom {
       position: absolute;
@@ -381,7 +402,6 @@
     }
 
     body.hud-hidden .hud-layer,
-    body.hud-hidden .corner-frame,
     body.hud-hidden .word-tooltip,
     body.hud-hidden .poetic-subtitle {
       opacity: 0 !important;
@@ -420,10 +440,10 @@
       pointer-events: none;
     }
 
-    @media (max-width: 640px) {
-      .hud-top-left { top: 18px; left: 18px; }
-      .hud-top-right { top: 18px; right: 18px; }
-      .hud-bottom { bottom: 16px; }
+    @media (max-width: 640px), (max-height: 500px) {
+      .hud-top-left { top: 16px; left: 16px; }
+      .hud-top-right { top: 16px; right: 16px; }
+      .hud-bottom { bottom: 14px; }
       .hud-hint { display: none; }
     }
   </style>
@@ -435,13 +455,6 @@
       <img id="dom-portrait-rgb" alt="" />
     </div>
     <div id="dom-spot-halo" aria-hidden="true"></div>
-  </div>
-
-  <div class="corner-frame" aria-hidden="true">
-    <div class="corner tl"></div>
-    <div class="corner tr"></div>
-    <div class="corner bl"></div>
-    <div class="corner br"></div>
   </div>
 
   <div class="poetic-subtitle" id="poetic-subtitle">every word a different language...</div>
@@ -468,11 +481,24 @@
       </div>
       <div class="hud-zoom" id="hud-zoom">zoom 50.0×</div>
       <div class="hud-actions-top">
+        <button class="hud-btn hud-icon-btn" id="audio-toggle-btn" type="button" title="Enable audio (M)" aria-label="Enable audio" aria-pressed="false">
+          <svg id="audio-icon-on" viewBox="0 0 24 24" style="display: none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="audio-icon-off" viewBox="0 0 24 24">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="22" y1="9" x2="16" y2="15"></line>
+            <line x1="16" y1="9" x2="22" y2="15"></line>
+          </svg>
+        </button>
         <button class="hud-btn" id="hide-hud-btn" type="button" title="Hide HUD (H)">Hide HUD</button>
       </div>
     </div>
 
     <div class="hud-bottom">
+      <div class="sound-hint" id="sound-hint" aria-live="polite">Tap for sound</div>
       <div class="hud-progress-track">
         <div class="hud-progress-fill" id="hud-progress"></div>
       </div>
@@ -488,6 +514,8 @@
   <div id="loading-veil">
     <div id="loading-msg">COMPOSING 7,200+ LOVE LETTERS...</div>
   </div>
+
+  <audio id="bg-audio" src="./music.mp3" loop preload="auto" playsinline></audio>
 
   <script type="module">
     import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js';
@@ -572,6 +600,11 @@
     const replayBtn = document.getElementById('replay-btn');
     const hideHudBtn = document.getElementById('hide-hud-btn');
     const restoreHudBtn = document.getElementById('restore-hud-btn');
+    const bgAudio = document.getElementById('bg-audio');
+    const audioToggleBtn = document.getElementById('audio-toggle-btn');
+    const audioIconOn = document.getElementById('audio-icon-on');
+    const audioIconOff = document.getElementById('audio-icon-off');
+    const soundHint = document.getElementById('sound-hint');
     const domPortraitStage = document.getElementById('dom-portrait-stage');
     const domPortraitBw = document.getElementById('dom-portrait-bw');
     const domPortraitRgb = document.getElementById('dom-portrait-rgb');
@@ -631,10 +664,10 @@
     };
 
     function buildTypographyField(photoAspect) {
-      const clampedAspect = THREE.MathUtils.clamp(photoAspect, 0.45, 2.0);
+      const exactAspect = photoAspect > 0 ? photoAspect : 16 / 9;
       const longSide = Math.min(8192, maxTexSize);
-      const canvasW = clampedAspect <= 1 ? Math.round(longSide * clampedAspect) : longSide;
-      const canvasH = clampedAspect <= 1 ? longSide : Math.round(longSide / clampedAspect);
+      const canvasW = exactAspect <= 1 ? Math.round(longSide * exactAspect) : longSide;
+      const canvasH = exactAspect <= 1 ? longSide : Math.round(longSide / exactAspect);
 
       const mainCanvas = document.createElement('canvas');
       mainCanvas.width = canvasW;
@@ -873,7 +906,7 @@
       layoutState = {
         canvasW,
         canvasH,
-        aspect: clampedAspect,
+        aspect: exactAspect,
         totalPhrases,
         rows,
         rowHeight,
@@ -953,8 +986,9 @@
         vec2 shadowUv = liftedUv + vec2(-0.0012 / max(uAspect, 0.4), 0.0016);
         float glyphShadow = texture2D(uTextTex, shadowUv).r;
 
-        // Portrait luminance & original RGB sampling
-        vec3 photo = texture2D(uPortraitTex, vUv).rgb;
+        // Portrait luminance & original RGB sampling (premultiply alpha for transparent cutouts)
+        vec4 photoSample = texture2D(uPortraitTex, vUv);
+        vec3 photo = photoSample.rgb * photoSample.a;
         float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
         // Tone-curve lifts facial midtones while preserving deep hair/shadow blacks
         float shapedLuma = smoothstep(0.06, 0.86, pow(max(luma, 0.0), 0.66));
@@ -962,12 +996,12 @@
         // Compensate mipmap thinning when zoomed out so the B&W portrait reads crisply
         float zoomDensityGain = mix(2.25, 1.05, smoothstep(1.0, 7.0, uZoom));
 
-        // Gentle edge vignette into deep dark background
+        // Gentle edge vignette keeping full portrait frame well-defined up to its border
         vec2 centered = (vUv - 0.5) * 2.0;
-        float vig = 1.0 - smoothstep(0.76, 1.06, length(centered * vec2(0.88, 0.96)));
+        float vig = 1.0 - smoothstep(0.84, 1.22, length(centered * vec2(0.88, 0.94)));
 
         // Crisp B&W intensity (faint ghost in dark areas so the text field feels continuous)
-        float bwIntensity = mix(0.045, 1.0, shapedLuma) * mix(0.32, 1.0, vig) * zoomDensityGain;
+        float bwIntensity = mix(0.045, 1.0, shapedLuma) * mix(0.52, 1.0, vig) * zoomDensityGain;
 
         // Ensure opening 50x close-up on "I love you" stays luminous regardless of photo center brightness
         float heroLum = mix(bwIntensity, max(bwIntensity, 0.92), uIntroGlow);
@@ -1021,6 +1055,42 @@
       }
     `;
 
+    const borderVertexShader = /* glsl */ `
+      varying vec2 vLocalPos;
+      void main() {
+        vLocalPos = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+
+    const borderFragmentShader = /* glsl */ `
+      precision highp float;
+
+      varying vec2 vLocalPos;
+
+      uniform vec2 uHalfSize;
+      uniform float uWorldPerPx;
+
+      void main() {
+        vec2 d = abs(vLocalPos) - uHalfSize;
+        if (max(d.x, d.y) <= 0.0) discard;
+
+        float px = max(uWorldPerPx, 0.000001);
+        float outDistPx = length(max(d, 0.0)) / px;
+        if (outDistPx > 2.0) discard;
+
+        float hairline = 1.0 - smoothstep(0.65, 1.45, outDistPx);
+
+        vec2 cornerDistPx = (uHalfSize - abs(vLocalPos)) / px;
+        float edgeCoord = (d.x > d.y) ? max(cornerDistPx.y, 0.0) : max(cornerDistPx.x, 0.0);
+        float cornerMask = 1.0 - smoothstep(14.0, 18.0, edgeCoord);
+
+        float alpha = hairline * mix(0.18, 0.46, cornerMask);
+        vec3 borderColor = vec3(0.96, 0.94, 0.93);
+        gl_FragColor = vec4(borderColor, alpha);
+      }
+    `;
+
     // -------------------------------------------------------------------------
     // 6. Scene Mesh & Uniforms
     // -------------------------------------------------------------------------
@@ -1050,7 +1120,26 @@
 
     const planeGeo = new THREE.PlaneGeometry(16 / 9, 1.0);
     const portraitMesh = new THREE.Mesh(planeGeo, material);
+    portraitMesh.renderOrder = 1;
     scene.add(portraitMesh);
+
+    const borderUniforms = {
+      uHalfSize: { value: new THREE.Vector2((16 / 9) * 0.5, 0.5) },
+      uWorldPerPx: { value: 0.002 }
+    };
+
+    const borderMaterial = new THREE.ShaderMaterial({
+      vertexShader: borderVertexShader,
+      fragmentShader: borderFragmentShader,
+      uniforms: borderUniforms,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false
+    });
+
+    const borderMesh = new THREE.Mesh(new THREE.PlaneGeometry(16 / 9 + 0.4, 1.4), borderMaterial);
+    borderMesh.renderOrder = 2;
+    scene.add(borderMesh);
 
     function rebuildTypographyForAspect(aspect) {
       buildTypographyField(aspect);
@@ -1061,15 +1150,20 @@
 
       portraitMesh.geometry.dispose();
       portraitMesh.geometry = new THREE.PlaneGeometry(layoutState.aspect, 1.0);
+
+      borderUniforms.uHalfSize.value.set(layoutState.aspect * 0.5, 0.5);
+      borderMesh.geometry.dispose();
+      borderMesh.geometry = new THREE.PlaneGeometry(layoutState.aspect + 0.4, 1.4);
     }
 
     // -------------------------------------------------------------------------
-    // 8. Camera Animation State (50x Cinematic Zoom-Out + Wheel Zoom + Pan)
+    // 7. Camera Animation State (50x Cinematic Zoom-Out + Wheel/Pinch Zoom)
     // -------------------------------------------------------------------------
     const INITIAL_ZOOM = 50.0;
     const TARGET_ZOOM = 1.0;
-    const MIN_ZOOM = 0.85;
-    const MAX_ZOOM = 58.0;
+    const MIN_ZOOM = 1.0;
+    const MAX_ZOOM = 50.0;
+    const DOUBLE_TAP_ZOOM = 12.0;
     const HOLD_DURATION = 0.65;
     const ZOOM_OUT_DURATION = 4.2;
 
@@ -1087,10 +1181,18 @@
     };
 
     function computeBaseCameraZ() {
+      const w = Math.max(window.innerWidth, 1);
+      const h = Math.max(window.innerHeight, 1);
+      const isCompact = w <= 640 || h <= 500;
+      const padX = isCompact ? 18 : 48;
+      const padY = isCompact ? 68 : 88;
+      const fillX = Math.max(w - padX * 2, w * 0.72) / w;
+      const fillY = Math.max(h - padY * 2, h * 0.72) / h;
+
       const halfFov = THREE.MathUtils.degToRad(camera.fov * 0.5);
       const tanHalf = Math.tan(halfFov);
-      const distH = 0.5 / (tanHalf * 0.9);
-      const distW = (layoutState.aspect * 0.5) / (tanHalf * camera.aspect * 0.9);
+      const distH = 0.5 / (tanHalf * fillY);
+      const distW = (layoutState.aspect * 0.5) / (tanHalf * camera.aspect * fillX);
       return Math.max(distH, distW);
     }
 
@@ -1219,12 +1321,106 @@
     }
 
     const domEl = renderer.domElement;
+    domEl.style.touchAction = 'none';
+
+    const activePointers = new Map();
+    let pinchState = null;
+    let tapCandidate = null;
+    let lastTap = null;
+
+    function enterCursorMode() {
+      if (animState.phase === 'ZOOM') {
+        animState.phase = 'CURSOR';
+        animState.targetZoom = animState.zoom;
+        animState.targetPanX = animState.panX;
+        animState.targetPanY = animState.panY;
+        poeticSubtitle.classList.remove('visible');
+        updateModeHUD();
+      }
+    }
+
+    function clampPan(px, py) {
+      const maxPanX = layoutState.aspect * 0.48;
+      const maxPanY = 0.48;
+      return {
+        x: THREE.MathUtils.clamp(px, -maxPanX, maxPanX),
+        y: THREE.MathUtils.clamp(py, -maxPanY, maxPanY)
+      };
+    }
+
+    function getPinchMetrics() {
+      const pts = Array.from(activePointers.values());
+      const p0 = pts[0];
+      const p1 = pts[1];
+      return {
+        dist: Math.hypot(p1.x - p0.x, p1.y - p0.y),
+        midX: (p0.x + p1.x) * 0.5,
+        midY: (p0.y + p1.y) * 0.5
+      };
+    }
+
+    function handleDoubleTap(clientX, clientY) {
+      enterCursorMode();
+      if (animState.targetZoom > 1.8) {
+        animState.targetZoom = TARGET_ZOOM;
+        animState.targetPanX = 0;
+        animState.targetPanY = 0;
+        return;
+      }
+      const uv = raycastUV(clientX, clientY);
+      animState.targetZoom = DOUBLE_TAP_ZOOM;
+      if (uv) {
+        const clamped = clampPan((uv.x - 0.5) * layoutState.aspect, uv.y - 0.5);
+        animState.targetPanX = clamped.x;
+        animState.targetPanY = clamped.y;
+      } else {
+        animState.targetPanX = 0;
+        animState.targetPanY = 0;
+      }
+    }
 
     domEl.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      if (animState.phase === 'ZOOM') {
-        // Allow clicking to jump to interactive cursor mode if desired? No, keep drag pan in cursor mode
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+      try {
+        domEl.setPointerCapture(e.pointerId);
+      } catch {}
+
+      if (e.pointerType !== 'mouse') {
+        if (activePointers.size === 1) {
+          tapCandidate = { x: e.clientX, y: e.clientY, time: performance.now() };
+          lastClientX = e.clientX;
+          lastClientY = e.clientY;
+          const uv = raycastUV(e.clientX, e.clientY);
+          if (uv) {
+            pointerInside = true;
+            targetMouseUV.copy(uv);
+            if (uniforms.uSpotStrength.value < 0.05) {
+              smoothMouseUV.copy(uv);
+              prevMouseUV.copy(uv);
+            }
+            updateTooltip(uv, e.clientX, e.clientY);
+          } else {
+            pointerInside = false;
+            wordTooltip.style.opacity = '0';
+          }
+        } else if (activePointers.size === 2) {
+          tapCandidate = null;
+          lastTap = null;
+          pointerInside = false;
+          wordTooltip.style.opacity = '0';
+          enterCursorMode();
+          const metrics = getPinchMetrics();
+          pinchState = {
+            prevDist: Math.max(metrics.dist, 1),
+            prevMidX: metrics.midX,
+            prevMidY: metrics.midY
+          };
+        }
+        return;
       }
+
       isDragging = true;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
@@ -1237,7 +1433,74 @@
       if (uv) targetMouseUV.copy(uv);
     });
 
-    window.addEventListener('pointermove', (e) => {
+    domEl.addEventListener('pointermove', (e) => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+      }
+
+      if (e.pointerType !== 'mouse') {
+        if (activePointers.size === 2 && pinchState) {
+          const metrics = getPinchMetrics();
+          if (metrics.dist > 4 && pinchState.prevDist > 4) {
+            const rect = domEl.getBoundingClientRect();
+            const w = Math.max(rect.width, 1);
+            const h = Math.max(rect.height, 1);
+            const baseZ = computeBaseCameraZ();
+            const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+
+            const prevNdcX = ((pinchState.prevMidX - rect.left) / w) * 2 - 1;
+            const prevNdcY = -((pinchState.prevMidY - rect.top) / h) * 2 + 1;
+            const prevVisH = 2 * (baseZ / animState.targetZoom) * tanHalf;
+            const prevVisW = prevVisH * camera.aspect;
+            const anchorX = animState.targetPanX + prevNdcX * prevVisW * 0.5;
+            const anchorY = animState.targetPanY + prevNdcY * prevVisH * 0.5;
+
+            const scale = metrics.dist / pinchState.prevDist;
+            const nextZoom = THREE.MathUtils.clamp(animState.targetZoom * scale, MIN_ZOOM, MAX_ZOOM);
+
+            const nextNdcX = ((metrics.midX - rect.left) / w) * 2 - 1;
+            const nextNdcY = -((metrics.midY - rect.top) / h) * 2 + 1;
+            const nextVisH = 2 * (baseZ / nextZoom) * tanHalf;
+            const nextVisW = nextVisH * camera.aspect;
+
+            animState.targetZoom = nextZoom;
+            if (nextZoom <= 1.04) {
+              animState.targetPanX = 0;
+              animState.targetPanY = 0;
+            } else {
+              const clamped = clampPan(
+                anchorX - nextNdcX * nextVisW * 0.5,
+                anchorY - nextNdcY * nextVisH * 0.5
+              );
+              animState.targetPanX = clamped.x;
+              animState.targetPanY = clamped.y;
+            }
+          }
+          pinchState.prevDist = Math.max(metrics.dist, 1);
+          pinchState.prevMidX = metrics.midX;
+          pinchState.prevMidY = metrics.midY;
+          return;
+        }
+
+        if (activePointers.size === 1 && activePointers.has(e.pointerId)) {
+          if (tapCandidate && Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 12) {
+            tapCandidate = null;
+          }
+          lastClientX = e.clientX;
+          lastClientY = e.clientY;
+          const uv = raycastUV(e.clientX, e.clientY);
+          if (uv) {
+            pointerInside = true;
+            targetMouseUV.copy(uv);
+            updateTooltip(uv, e.clientX, e.clientY);
+          } else {
+            pointerInside = false;
+            wordTooltip.style.opacity = '0';
+          }
+        }
+        return;
+      }
+
       lastClientX = e.clientX;
       lastClientY = e.clientY;
       pointerInside = true;
@@ -1245,13 +1508,12 @@
       if (isDragging && animState.phase === 'CURSOR' && animState.zoom > 1.02) {
         const baseZ = computeBaseCameraZ();
         const visibleHeight = 2 * (baseZ / animState.zoom) * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
-        const worldPerPx = visibleHeight / window.innerHeight;
+        const worldPerPx = visibleHeight / Math.max(window.innerHeight, 1);
         const dx = (e.clientX - dragStartX) * worldPerPx;
         const dy = (e.clientY - dragStartY) * worldPerPx;
-        const maxPanX = layoutState.aspect * 0.48;
-        const maxPanY = 0.48;
-        animState.targetPanX = THREE.MathUtils.clamp(dragStartPanX - dx, -maxPanX, maxPanX);
-        animState.targetPanY = THREE.MathUtils.clamp(dragStartPanY + dy, -maxPanY, maxPanY);
+        const clamped = clampPan(dragStartPanX - dx, dragStartPanY + dy);
+        animState.targetPanX = clamped.x;
+        animState.targetPanY = clamped.y;
       }
 
       const uv = raycastUV(e.clientX, e.clientY);
@@ -1263,27 +1525,58 @@
       }
     });
 
-    window.addEventListener('pointerup', () => {
-      isDragging = false;
-    });
+    function handlePointerEnd(e) {
+      activePointers.delete(e.pointerId);
 
-    domEl.addEventListener('pointerleave', () => {
-      pointerInside = false;
+      if (e.pointerType !== 'mouse') {
+        if (activePointers.size < 2) {
+          pinchState = null;
+        }
+        if (activePointers.size === 0) {
+          pointerInside = false;
+          wordTooltip.style.opacity = '0';
+
+          if (tapCandidate) {
+            const now = performance.now();
+            const isQuickTap = now - tapCandidate.time < 320;
+            const movedDist = Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y);
+            if (isQuickTap && movedDist <= 12) {
+              if (
+                lastTap &&
+                now - lastTap.time < 350 &&
+                Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 36
+              ) {
+                lastTap = null;
+                handleDoubleTap(e.clientX, e.clientY);
+              } else {
+                lastTap = { x: e.clientX, y: e.clientY, time: now };
+              }
+            }
+            tapCandidate = null;
+          }
+        }
+        return;
+      }
+
       isDragging = false;
-      wordTooltip.style.opacity = '0';
+    }
+
+    domEl.addEventListener('pointerup', handlePointerEnd);
+    domEl.addEventListener('pointercancel', handlePointerEnd);
+
+    domEl.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') {
+        pointerInside = false;
+        isDragging = false;
+        wordTooltip.style.opacity = '0';
+      }
     });
 
     domEl.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
-        if (animState.phase === 'ZOOM') {
-          animState.phase = 'CURSOR';
-          animState.targetZoom = animState.zoom;
-          animState.targetPanX = animState.panX;
-          animState.targetPanY = animState.panY;
-          updateModeHUD();
-        }
+        enterCursorMode();
 
         const uvBefore = raycastUV(e.clientX, e.clientY);
         const factor = Math.exp(-e.deltaY * 0.0014);
@@ -1294,21 +1587,15 @@
           const worldX = (uvBefore.x - 0.5) * layoutState.aspect;
           const worldY = uvBefore.y - 0.5;
           const ratio = 1 - animState.targetZoom / nextZoom;
-          const maxPanX = layoutState.aspect * 0.48;
-          const maxPanY = 0.48;
-          animState.targetPanX = THREE.MathUtils.clamp(
+          const clamped = clampPan(
             animState.targetPanX + (worldX - animState.targetPanX) * ratio,
-            -maxPanX,
-            maxPanX
+            animState.targetPanY + (worldY - animState.targetPanY) * ratio
           );
-          animState.targetPanY = THREE.MathUtils.clamp(
-            animState.targetPanY + (worldY - animState.targetPanY) * ratio,
-            -maxPanY,
-            maxPanY
-          );
+          animState.targetPanX = clamped.x;
+          animState.targetPanY = clamped.y;
         }
 
-        if (nextZoom <= 1.05) {
+        if (nextZoom <= 1.04) {
           animState.targetPanX = 0;
           animState.targetPanY = 0;
         }
@@ -1388,8 +1675,154 @@
     }
 
     // -------------------------------------------------------------------------
-    // 11. Controls & HUD Visibility
+    // 11. Background Audio & Controls
     // -------------------------------------------------------------------------
+    const AUDIO_TARGET_VOLUME = 0.5;
+    const AUDIO_FADE_DURATION_MS = 2200;
+    let audioMuted = false;
+    let audioFadeRaf = 0;
+    let audioUnlockAttached = false;
+    let audioPlayPending = false;
+
+    function updateAudioUI() {
+      const isPlayingUnmuted = !bgAudio.paused && !audioMuted && !bgAudio.muted;
+      audioIconOn.style.display = isPlayingUnmuted ? 'block' : 'none';
+      audioIconOff.style.display = isPlayingUnmuted ? 'none' : 'block';
+      audioToggleBtn.classList.toggle('is-playing', isPlayingUnmuted);
+      audioToggleBtn.setAttribute('aria-pressed', String(audioMuted));
+      const label = isPlayingUnmuted ? 'Mute audio (M)' : 'Unmute audio (M)';
+      audioToggleBtn.title = label;
+      audioToggleBtn.setAttribute('aria-label', label);
+
+      if (isPlayingUnmuted || audioMuted) {
+        soundHint.classList.remove('visible');
+      }
+    }
+
+    function fadeInAudio() {
+      if (audioFadeRaf) cancelAnimationFrame(audioFadeRaf);
+      const startTime = performance.now();
+      try {
+        bgAudio.volume = 0;
+      } catch {}
+
+      function step(now) {
+        if (audioMuted || bgAudio.muted || bgAudio.paused) {
+          audioFadeRaf = 0;
+          return;
+        }
+        const t = Math.min((now - startTime) / AUDIO_FADE_DURATION_MS, 1);
+        const eased = 1 - Math.pow(1 - t, 2);
+        try {
+          bgAudio.volume = AUDIO_TARGET_VOLUME * eased;
+        } catch {}
+        if (t < 1) {
+          audioFadeRaf = requestAnimationFrame(step);
+        } else {
+          audioFadeRaf = 0;
+        }
+      }
+      audioFadeRaf = requestAnimationFrame(step);
+    }
+
+    function detachAudioUnlock() {
+      if (!audioUnlockAttached) return;
+      audioUnlockAttached = false;
+      window.removeEventListener('pointerdown', handleFirstInteraction, true);
+      window.removeEventListener('touchstart', handleFirstInteraction, true);
+      window.removeEventListener('touchend', handleFirstInteraction, true);
+      window.removeEventListener('click', handleFirstInteraction, true);
+      window.removeEventListener('keydown', handleFirstInteraction, true);
+    }
+
+    function startAudioPlayback(withFade = true) {
+      if (audioMuted || audioPlayPending) return;
+      bgAudio.muted = false;
+      if (withFade) {
+        try {
+          bgAudio.volume = 0;
+        } catch {}
+      }
+      let playPromise;
+      try {
+        playPromise = bgAudio.play();
+      } catch {
+        soundHint.classList.add('visible');
+        attachAudioUnlock();
+        updateAudioUI();
+        return;
+      }
+
+      if (playPromise && typeof playPromise.then === 'function') {
+        audioPlayPending = true;
+        playPromise.then(
+          () => {
+            audioPlayPending = false;
+            detachAudioUnlock();
+            soundHint.classList.remove('visible');
+            if (withFade) fadeInAudio();
+            updateAudioUI();
+          },
+          () => {
+            audioPlayPending = false;
+            if (!audioMuted) {
+              soundHint.classList.add('visible');
+              attachAudioUnlock();
+            }
+            updateAudioUI();
+          }
+        );
+      } else {
+        detachAudioUnlock();
+        soundHint.classList.remove('visible');
+        if (withFade) fadeInAudio();
+        updateAudioUI();
+      }
+    }
+
+    function handleFirstInteraction(e) {
+      if (e.target && audioToggleBtn.contains(e.target)) return;
+      if (audioMuted) {
+        detachAudioUnlock();
+        return;
+      }
+      startAudioPlayback(true);
+    }
+
+    function attachAudioUnlock() {
+      if (audioUnlockAttached) return;
+      audioUnlockAttached = true;
+      window.addEventListener('pointerdown', handleFirstInteraction, { capture: true, passive: true });
+      window.addEventListener('touchstart', handleFirstInteraction, { capture: true, passive: true });
+      window.addEventListener('touchend', handleFirstInteraction, { capture: true, passive: true });
+      window.addEventListener('click', handleFirstInteraction, { capture: true, passive: true });
+      window.addEventListener('keydown', handleFirstInteraction, { capture: true });
+    }
+
+    function toggleAudioMute() {
+      if (bgAudio.paused) {
+        audioMuted = false;
+        bgAudio.muted = false;
+        startAudioPlayback(true);
+        return;
+      }
+      audioMuted = !audioMuted;
+      bgAudio.muted = audioMuted;
+      if (!audioMuted) {
+        fadeInAudio();
+      }
+      updateAudioUI();
+    }
+
+    audioToggleBtn.addEventListener('click', () => toggleAudioMute());
+    bgAudio.addEventListener('play', updateAudioUI);
+    bgAudio.addEventListener('pause', updateAudioUI);
+    bgAudio.addEventListener('error', () => {
+      detachAudioUnlock();
+      soundHint.classList.remove('visible');
+      updateAudioUI();
+    });
+
     replayBtn.addEventListener('click', () => startReplay());
 
     function toggleHud(forceHidden) {
@@ -1404,11 +1837,13 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'h' || e.key === 'H') toggleHud();
       if (e.key === 'r' || e.key === 'R') startReplay();
+      if (e.key === 'm' || e.key === 'M') toggleAudioMute();
     });
 
     window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
       camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
@@ -1456,7 +1891,7 @@
           updateModeHUD();
         }
       } else {
-        const smooth = 1 - Math.exp(-10 * dt);
+        const smooth = 1 - Math.exp(-14 * dt);
         animState.zoom = THREE.MathUtils.lerp(animState.zoom, animState.targetZoom, smooth);
         animState.panX = THREE.MathUtils.lerp(animState.panX, animState.targetPanX, smooth);
         animState.panY = THREE.MathUtils.lerp(animState.panY, animState.targetPanY, smooth);
@@ -1468,6 +1903,10 @@
       const camZ = baseZ / animState.zoom;
       camera.position.set(animState.panX, animState.panY, camZ);
       camera.lookAt(animState.panX, animState.panY, 0);
+      camera.updateMatrixWorld();
+
+      const visibleWorldH = 2 * camZ * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      borderUniforms.uWorldPerPx.value = visibleWorldH / Math.max(window.innerHeight, 1);
 
       // Smooth spotlight tracking & velocity
       const spotTarget = animState.phase === 'CURSOR' && pointerInside ? 1.0 : 0.0;
@@ -1507,8 +1946,19 @@
     // -------------------------------------------------------------------------
     // 12. Boot Sequence
     // -------------------------------------------------------------------------
+    async function loadFirstAvailablePortrait(candidates) {
+      for (const src of candidates) {
+        try {
+          return await loadPortraitImage(src);
+        } catch {
+          // Try next portrait filename
+        }
+      }
+      throw new Error(`Unable to load portrait from ${candidates.join(', ')}`);
+    }
+
     async function init() {
-      const img = await loadPortraitImage('portrait.jpg');
+      const img = await loadFirstAvailablePortrait(['./portrait.png', './portrait.jpg']);
       const forceDomMode = new URLSearchParams(window.location.search).has('dom');
 
       if (!forceDomMode && canUploadToWebGL(img)) {
@@ -1538,12 +1988,13 @@
       rebuildTypographyForAspect(imgAspect);
       startReplay();
       loadingVeil.classList.add('done');
+      startAudioPlayback(true);
       requestAnimationFrame(animate);
     }
 
     init().catch((err) => {
       console.error('Initialization failed:', err);
-      loadingMsg.textContent = 'FAILED TO LOAD portrait.jpg';
+      loadingMsg.textContent = 'FAILED TO LOAD PORTRAIT';
     });
   </script>
 </body>
